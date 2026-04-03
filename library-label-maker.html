@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Ms. Hannah's Library Label Maker</title>
+
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+
+body{
+font-family:Arial;
+background:#eef2f7;
+padding:20px;
+text-align:center;
+}
+
+.container{
+max-width:550px;
+margin:auto;
+background:white;
+padding:20px;
+border-radius:10px;
+box-shadow:0 4px 12px rgba(0,0,0,.15);
+}
+
+input{
+width:90%;
+padding:10px;
+margin:5px;
+border-radius:6px;
+border:1px solid #ccc;
+}
+
+button{
+padding:10px 14px;
+margin:5px;
+border:none;
+border-radius:6px;
+cursor:pointer;
+font-weight:bold;
+}
+
+#reader{
+width:300px;
+margin:auto;
+}
+
+.bookRow{
+border-bottom:1px solid #ddd;
+padding:6px;
+font-size:14px;
+}
+
+.labelSheet{
+display:grid;
+grid-template-columns:repeat(3,2.625in);
+grid-template-rows:repeat(10,1in);
+gap:0;
+width:8.5in;
+}
+
+.label{
+border:1px dashed black;
+padding:4px;
+font-size:11px;
+box-sizing:border-box;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<h2>Ms. Hannah's Library Label Maker</h2>
+
+<div class="container">
+
+<div id="reader"></div>
+
+<input id="isbn" placeholder="ISBN">
+<input id="title" placeholder="Book Title">
+
+<button onclick="lookupAR()">Find AR Info</button>
+
+<input id="quiz" placeholder="AR Quiz #">
+<input id="level" placeholder="AR Level">
+
+<label>Label Color</label> <input type="color" id="color">
+
+<br>
+
+<button onclick="addBook()">Add Book</button>
+
+<button onclick="printSheet()">Print Avery 5160 Sheet</button>
+
+<button onclick="exportCSV()">Export Library</button>
+
+<h3>Library Books</h3>
+
+<div id="bookList"></div>
+
+</div>
+
+<script>
+
+let books = JSON.parse(localStorage.getItem("libraryBooks")) || [];
+
+updateList();
+
+function saveBooks(){
+localStorage.setItem("libraryBooks",JSON.stringify(books));
+}
+
+function onScanSuccess(decodedText){
+document.getElementById("isbn").value = decodedText;
+fetchBook(decodedText);
+}
+
+let scanner = new Html5QrcodeScanner("reader",{fps:10,qrbox:250});
+scanner.render(onScanSuccess);
+
+async function fetchBook(isbn){
+
+let response = await fetch(
+"https://www.googleapis.com/books/v1/volumes?q=isbn:"+isbn
+);
+
+let data = await response.json();
+
+if(data.totalItems>0){
+document.getElementById("title").value =
+data.items[0].volumeInfo.title;
+}
+
+}
+
+function lookupAR(){
+
+let isbn=document.getElementById("isbn").value;
+
+window.open(
+"https://www.arbookfind.com/UserType.aspx?RedirectURL=/bookdetail.aspx?ISBN="+isbn,
+"_blank"
+);
+
+}
+
+function autoColor(level){
+
+level=parseFloat(level);
+
+if(level<2) return "#fff176";
+if(level<3) return "#81c784";
+if(level<4) return "#64b5f6";
+if(level<5) return "#ba68c8";
+
+return "#ffffff";
+
+}
+
+document.getElementById("level").addEventListener("change",function(){
+
+document.getElementById("color").value=autoColor(this.value);
+
+});
+
+function addBook(){
+
+let book={
+
+title:title.value,
+quiz:quiz.value,
+level:level.value,
+isbn:isbn.value,
+color:color.value
+
+};
+
+books.push(book);
+
+saveBooks();
+
+updateList();
+
+clearInputs();
+
+}
+
+function clearInputs(){
+
+isbn.value="";
+title.value="";
+quiz.value="";
+level.value="";
+
+}
+
+function updateList(){
+
+let html="";
+
+books.forEach((b,i)=>{
+
+html+=`
+
+<div class="bookRow">
+
+${b.title} (AR ${b.level})
+
+<button onclick="editBook(${i})">Edit</button>
+
+<button onclick="deleteBook(${i})">Delete</button>
+
+</div>
+
+`;
+
+});
+
+document.getElementById("bookList").innerHTML=html;
+
+}
+
+function deleteBook(i){
+
+books.splice(i,1);
+
+saveBooks();
+
+updateList();
+
+}
+
+function editBook(i){
+
+let b=books[i];
+
+title.value=b.title;
+quiz.value=b.quiz;
+level.value=b.level;
+isbn.value=b.isbn;
+color.value=b.color;
+
+deleteBook(i);
+
+}
+
+function printSheet(){
+
+let html="<div class='labelSheet'>";
+
+books.slice(0,30).forEach(b=>{
+
+html+=`
+
+<div class="label" style="background:${b.color}">
+
+<b>Ms. Hannah's Library</b><br>
+
+${b.title}<br>
+
+AR Quiz: ${b.quiz}<br>
+
+AR Level: ${b.level}
+
+</div>
+
+`;
+
+});
+
+html+="</div>";
+
+document.body.innerHTML=html;
+
+window.print();
+
+}
+
+function exportCSV(){
+
+let csv="Title,Quiz,Level,ISBN\n";
+
+books.forEach(b=>{
+csv+=`${b.title},${b.quiz},${b.level},${b.isbn}\n`;
+});
+
+let blob=new Blob([csv],{type:"text/csv"});
+
+let a=document.createElement("a");
+
+a.href=URL.createObjectURL(blob);
+
+a.download="library.csv";
+
+a.click();
+
+}
+
+</script>
+
+</body>
+</html>
